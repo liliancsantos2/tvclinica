@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+  <head>
+    <script type="text/javascript" src="./index.js" defer=""></script>
+    <link rel="stylesheet" href="./index.css">
+  </head>
+
+  <body>TV TELA PARA CHAMADA DE CLIENTES
+
+
+
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TV - Clínica Estética</title>
+
+    <script type="module">
+      import {
+        initializeApp
+      } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+      import {
+        getDatabase,
+        ref,
+        onValue,
+        query,
+        orderByChild,
+        equalTo
+      } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyDJBdK9I-jtg9ujTc9Xsxr-hnPfkId4wIU",
+        authDomain: "pdv1-77632.firebaseapp.com",
+        databaseURL: "https://pdv1-77632-default-rtdb.firebaseio.com",
+        projectId: "pdv1-77632",
+        storageBucket: "pdv1-77632.firebasestorage.app",
+        messagingSenderId: "246033791117",
+        appId: "1:246033791117:web:7b70b511ea8d8c5ba1cac4"
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+
+      // === ELEMENTOS ===
+      const tvScreen = document.getElementById('tvScreen');
+      const doctorListScreen = document.getElementById('doctorListScreen');
+      const doctorList = document.getElementById('doctorList');
+      const tvDoctorName = document.getElementById('tvDoctorName');
+      const tvPatientName = document.getElementById('tvPatientName');
+      const tvMessage = document.getElementById('tvMessage');
+      const configBtn = document.getElementById('configBtn');
+
+      let selectedDoctorId = null;
+      let doctors = [];
+      let isConfigOpen = false;
+
+      // === MÉDICOS PRÉ-SELECIONADOS (adicione os IDs aqui!) ===
+      const PRE_SELECTED_DOCTOR_IDS = [
+        // "ID_DO_MEDICO_1",  // Ex: "abc123xyz789"
+        // "ID_DO_MEDICO_2"
+      ];
+
+      // === CARREGAR MÉDICOS ===
+      function loadDoctors() {
+        const doctorsRef = ref(db, 'doctors');
+        onValue(doctorsRef, (snapshot) => {
+          doctors = snapshot.val() ? Object.entries(snapshot.val()).map(([id, data]) => ({
+            id,
+            ...data
+          })) : [];
+          autoSelectFirstPredefined();
+          renderDoctorList();
+        });
+      }
+
+      // === SELECIONAR AUTOMATICAMENTE O PRIMEIRO PRÉ-DEFINIDO ===
+      function autoSelectFirstPredefined() {
+        if (PRE_SELECTED_DOCTOR_IDS.length > 0) {
+          const firstId = PRE_SELECTED_DOCTOR_IDS[0];
+          const doctor = doctors.find(d => d.id === firstId);
+          if (doctor) {
+            selectDoctor(doctor.id, doctor.name);
+          }
+        }
+      }
+
+      // === RENDERIZAR LISTA DE MÉDICOS ===
+      function renderDoctorList() {
+        doctorList.innerHTML = '';
+        if (doctors.length === 0) {
+          doctorList.innerHTML = '<p style="color: #fff;">Nenhum médico cadastrado.</p>';
+          return;
+        }
+
+        doctors.forEach(doc => {
+          const btn = document.createElement('button');
+          btn.className = 'doctor-btn';
+          btn.innerHTML = `
+          <div><strong>${doc.name}</strong></div>
+          <div style="font-size: 1rem; color: #D4AF37;">${doc.specialty}</div>
+        `;
+          btn.onclick = () => {
+            selectDoctor(doc.id, doc.name);
+            closeConfig();
+          };
+          doctorList.appendChild(btn);
+        });
+      }
+
+      // === SELECIONAR MÉDICO ===
+      function selectDoctor(id, name) {
+        selectedDoctorId = id;
+        tvDoctorName.textContent = name;
+        tvScreen.classList.remove('hidden');
+        doctorListScreen.classList.add('hidden');
+        startTVMonitoring(id);
+        document.body.requestFullscreen().catch(() => {});
+      }
+
+      // === MONITORAR CHAMADAS ===
+      function startTVMonitoring(doctorId) {
+        const appointmentsRef = query(ref(db, 'appointments'), orderByChild('doctorId'), equalTo(doctorId));
+
+        onValue(appointmentsRef, (snapshot) => {
+          const data = snapshot.val() || {};
+          const appointments = Object.values(data);
+
+          const calledPatient = appointments.find(apt =>
+            apt.called === true &&
+            apt.status !== 'concluído' &&
+            apt.doctorId === doctorId
+          );
+
+          if (calledPatient && calledPatient.patientName) {
+            tvPatientName.textContent = calledPatient.patientName.toUpperCase();
+            tvMessage.textContent = "POR FAVOR, DIRIJA-SE À SALA.";
+            tvScreen.classList.add('active');
+          } else {
+            tvPatientName.textContent = "AGUARDANDO...";
+            tvMessage.textContent = "PRÓXIMO PACIENTE EM BREVE.";
+            tvScreen.classList.remove('active');
+          }
+        });
+      }
+
+      // === ABRIR CONFIGURAÇÃO (botão secreto) ===
+      window.openConfig = () => {
+        if (isConfigOpen) return;
+        isConfigOpen = true;
+        doctorListScreen.classList.remove('hidden');
+        tvScreen.classList.add('hidden');
+      };
+
+      // === FECHAR CONFIGURAÇÃO ===
+      window.closeConfig = () => {
+        isConfigOpen = false;
+        doctorListScreen.classList.add('hidden');
+        if (selectedDoctorId) {
+          tvScreen.classList.remove('hidden');
+        }
+      };
+
+      // === BOTÃO SECRETO: CLIQUE 5 VEZES RÁPIDO NO NOME DA CLÍNICA ===
+      let clickCount = 0;
+      let clickTimer = null;
+      document.getElementById('clinicTitle').onclick = () => {
+        clickCount++;
+        if (clickCount === 1) {
+          clickTimer = setTimeout(() => {
+            clickCount = 0;
+          }, 1000);
+        } else if (clickCount === 5) {
+          openConfig();
+          clickCount = 0;
+          clearTimeout(clickTimer);
+        }
+      };
+
+      // === INICIAR ===
+      loadDoctors();
+    </script>
+
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        background: linear-gradient(135deg, #E5B8D0, #f5d0e3);
+        color: white;
+        font-family: 'Arial', sans-serif;
+        text-align: center;
+        height: 100vh;
+        overflow: hidden;
+        padding: 2rem;
+      }
+
+      h1#clinicTitle {
+        font-size: 3.5rem;
+        color: #D4AF37;
+        margin-bottom: 1rem;
+        cursor: pointer;
+        user-select: none;
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      }
+
+      /* TELA DA TV */
+      #tvScreen {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+      }
+
+      #tvDoctorName {
+        font-size: 2.5rem;
+        color: #D4AF37;
+        margin: 1rem 0 2rem;
+        font-weight: 600;
+      }
+
+      #tvPatientName {
+        font-size: 5rem;
+        font-weight: 900;
+        margin: 2rem 0;
+        line-height: 1.2;
+        min-height: 120px;
+      }
+
+      #tvMessage {
+        font-size: 2.2rem;
+        font-weight: 500;
+      }
+
+      /* TELA DE CONFIGURAÇÃO */
+      #doctorListScreen {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(5px);
+        z-index: 999;
+      }
+
+      #doctorList {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+        max-width: 1000px;
+        width: 100%;
+        margin-top: 2rem;
+      }
+
+      .doctor-btn {
+        background: rgba(255, 255, 255, 0.2);
+        border: 2px solid #D4AF37;
+        color: white;
+        padding: 1.5rem;
+        border-radius: 16px;
+        font-size: 1.4rem;
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+
+      .doctor-btn:hover {
+        background: rgba(255, 255, 255, 0.3);
+        transform: translateY(-5px);
+      }
+
+      .close-config {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        background: #f44336;
+        color: white;
+        border: none;
+        padding: 0.8rem 1.2rem;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 1rem;
+      }
+
+      .active {
+        animation: pulse 2s infinite ease-in-out;
+      }
+
+      @keyframes pulse {
+
+        0%,
+        100% {
+          transform: scale(1);
+        }
+
+        50% {
+          transform: scale(1.03);
+        }
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 768px) {
+        h1#clinicTitle {
+          font-size: 2.5rem;
+        }
+
+        #tvPatientName {
+          font-size: 3rem;
+        }
+
+        #tvMessage {
+          font-size: 1.6rem;
+        }
+
+        #doctorList {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+
+
+
+    <!-- TELA PRINCIPAL DA TV -->
+    <div id="tvScreen">
+      <h1 id="clinicTitle">CLÍNICA ESTÉTICA</h1>
+      <div id="tvDoctorName">Carregando...</div>
+      <div id="tvPatientName">AGUARDANDO...</div>
+      <div id="tvMessage">PRÓXIMO PACIENTE EM BREVE.</div>
+    </div>
+
+    <!-- TELA DE CONFIGURAÇÃO (OCULTA) -->
+    <div id="doctorListScreen" class="hidden">
+      <button class="close-config" onclick="closeConfig()">X Fechar</button>
+      <h1 style="color: #D4AF37; margin-bottom: 1rem;">SELECIONE O MÉDICO</h1>
+      <div id="doctorList"></div>
+    </div>
+
+
+  </body>
+
+</html>
